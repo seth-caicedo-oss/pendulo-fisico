@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Simulador Avanzado - Unicórdoba</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f0f2f5; margin: 0; display: flex; flex-direction: column; align-items: center; }
+        .header { width: 100%; background: #ffffff; padding: 15px 0; display: flex; justify-content: center; align-items: center; border-bottom: 5px solid #00693e; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .logo-container img { height: 75px; width: auto; }
+        .header-text { margin-left: 20px; color: #00693e; }
+
+        .main-container { display: flex; gap: 20px; max-width: 1100px; width: 95%; margin-top: 20px; }
+        .panel { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); flex: 1; }
+        .visual { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); flex: 1.5; display: flex; flex-direction: column; align-items: center; position: relative; }
+        
+        h2 { color: #00693e; font-size: 1.3em; border-bottom: 2px solid #f0f0f0; padding-bottom: 8px; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.85em; color: #555; margin-bottom: 4px; font-weight: bold; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; background: #fafafa; }
+        
+        button { width: 100%; padding: 14px; background: #00693e; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin-top: 10px; transition: 0.2s; }
+        button:hover { background: #004d2e; }
+
+        #results-box { margin-top: 20px; padding: 15px; background: #f9fdfb; border: 1px solid #e0e0e0; border-left: 5px solid #00693e; border-radius: 4px; font-size: 0.9em; }
+
+        /* Estilos Energía */
+        .energy-bars { display: flex; gap: 30px; margin-top: 20px; }
+        .bar-container { width: 45px; height: 160px; background: #eee; border-radius: 8px; position: relative; overflow: hidden; border: 1px solid #ccc; }
+        .bar-fill { position: absolute; bottom: 0; width: 100%; transition: height 0.05s linear; }
+        .u-fill { background: #ffa726; box-shadow: 0 0 10px rgba(255,167,38,0.5); }
+        .k-fill { background: #29b6f6; box-shadow: 0 0 10px rgba(41,182,246,0.5); }
+        .bar-label { text-align: center; font-size: 11px; font-weight: bold; margin-top: 5px; color: #666; }
+
+        /* Monitor de Ángulo */
+        .angle-monitor { position: absolute; top: 20px; right: 20px; background: #333; color: #0f0; padding: 5px 10px; border-radius: 5px; font-family: monospace; font-size: 1.2em; border: 2px solid #555; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="logo-container">
+        <img src="logo.png" alt="Logo Unicórdoba" onerror="this.style.display='none'">
+    </div>
+    <div class="header-text">
+        <h1 style="margin:0; font-size: 1.6em;">Física IV: Péndulo Físico</h1>
+        <p style="margin:0; font-size: 0.9em;">Simulador Interactivo: Péndulo Físico</p>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="panel">
+        <h2>Ingrese los datos medidos en la práctica</h2>
+        <div class="input-group">
+            <label>Masa (m) [kg]:</label>
+            <input type="number" id="m" value="0.50" step="0.01">
+        </div>
+        <div class="input-group">
+            <label>Longitud Varilla (L) [m]:</label>
+            <input type="number" id="L" value="1.00" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>Punto de suspensión (b) [m]:</label>
+            <input type="number" id="b" value="0.30" step="0.05">
+        </div>
+        <div class="input-group">
+            <label>Velocidad de Simulación:</label>
+            <select id="speed">
+                <option value="1">Tiempo Real (1x)</option>
+                <option value="0.5">Cámara Lenta (0.5x)</option>
+                <option value="0.2">Súper Lenta (0.2x)</option>
+            </select>
+        </div>
+        <button onclick="updateCalculations()">Reiniciar y Aplicar</button>
+
+        <div id="results-box">
+            Actualice para ver resultados...
+        </div>
+    </div>
+
+    <div class="visual">
+        <div class="angle-monitor" id="angle-display">θ: 0.0°</div>
+        <canvas id="pendulumCanvas" width="400" height="380"></canvas>
+        
+        <div class="energy-bars">
+            <div>
+                <div class="bar-container"><div id="u-bar" class="bar-fill u-fill"></div></div>
+                <div class="bar-label">U (Potencial)</div>
+            </div>
+            <div>
+                <div class="bar-container"><div id="k-bar" class="bar-fill k-fill"></div></div>
+                <div class="bar-label">K (Cinética)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('pendulumCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let m, L, b, I, T, simSpeed;
+    let angle = 0.7; 
+    let angleVel = 0;
+    const g = 9.81;
+
+    function updateCalculations() {
+        m = parseFloat(document.getElementById('m').value);
+        L = parseFloat(document.getElementById('L').value);
+        b = parseFloat(document.getElementById('b').value);
+        simSpeed = parseFloat(document.getElementById('speed').value);
+        
+        let Icm = (1/12) * m * Math.pow(L, 2);
+        I = Icm + (m * Math.pow(b, 2));
+        T = 2 * Math.PI * Math.sqrt(I / (m * g * b));
+        
+        angle = 0.7; // Reset ángulo al actualizar
+        angleVel = 0;
+
+        document.getElementById('results-box').innerHTML = `
+            <strong>Análisis Teórico:</strong><br>
+            • Inercia (I): ${I.toFixed(5)} kg·m²<br>
+            • Brazo (b): ${b.toFixed(3)} m<br>
+            • <strong>Periodo (T): ${T.toFixed(3)} s</strong>
+        `;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Dinámica con ajuste de velocidad
+        let dt = 0.016 * simSpeed; 
+        let angleAcc = (-m * g * b * Math.sin(angle)) / I;
+        angleVel += angleAcc * dt;
+        angle += angleVel * dt;
+
+        document.getElementById('angle-display').innerText = `θ: ${(angle * 180 / Math.PI).toFixed(1)}°`;
+
+        const px = 200, py = 70;
+        const s = 220 / L; 
+
+        // Dibujo Estético de la Varilla
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(angle);
+        
+        // Sombra de la varilla
+        ctx.fillStyle = "rgba(0,0,0,0.1)";
+        ctx.fillRect(-4, -(L/2-b)*s + 4, 12, L*s);
+
+        // Varilla Principal (Gradiente metálico)
+        let grad = ctx.createLinearGradient(-6, 0, 6, 0);
+        grad.addColorStop(0, '#78909c');
+        grad.addColorStop(0.5, '#cfd8dc');
+        grad.addColorStop(1, '#78909c');
+        ctx.fillStyle = grad;
+        ctx.fillRect(-6, -(L/2-b)*s, 12, L*s);
+        
+        // Centro de Masa
+        ctx.fillStyle = "#ff1744";
+        ctx.beginPath();
+        ctx.arc(0, b * s, 6, 0, 7);
+        ctx.fill();
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        ctx.restore();
+
+        // Pivote (Eje de rotación)
+        ctx.fillStyle = "#263238";
+        ctx.beginPath(); ctx.arc(px, py, 8, 0, 7); ctx.fill();
+        ctx.strokeStyle = "#999";
+        ctx.stroke();
+
+        // Energías
+        let maxE = m * g * b * (1 - Math.cos(0.7)); 
+        let u = m * g * b * (1 - Math.cos(angle));
+        let k = 0.5 * I * Math.pow(angleVel, 2);
+
+        document.getElementById('u-bar').style.height = Math.min(100, (u / maxE) * 100) + "%";
+        document.getElementById('k-bar').style.height = Math.min(100, (k / maxE) * 100) + "%";
+
+        requestAnimationFrame(draw);
+    }
+
+    updateCalculations();
+    draw();
+</script>
+<footer style="margin-top: 40px; padding: 20px; width: 100%; text-align: center; border-top: 1px solid #ddd; color: #666; font-size: 0.9em;">
+    <p><strong>Desarrollado por:</strong> Seth Ledesma Caicedo Doria, Fabiola Pico Cárdenas, María Paula Pomares García & María Angélica López Narváez</p>
+    <p>Universidad de Córdoba | Departamento de Física y Electrónica | 2026-I</p>
+</footer>
+</body>
+</html>
